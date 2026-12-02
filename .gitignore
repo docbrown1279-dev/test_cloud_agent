@@ -1,0 +1,81 @@
+# === bus_stops_cv — cloud research remote (throwaway) ===
+# Track: docs/ (incl. screenshots), agent_docs/progress|plans,
+#        cloud_in/, cloud_out/, scripts/, slim env config.
+# Keep out: local orchestrator junk, drafts, weights, secrets, caches.
+
+# --- secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+service-account*.json
+.aws/
+.ssh/
+
+# --- local Cursor / IDE (cloud role lives in cloud_in/agent/) ---
+.cursor/
+# allow only environment config for Cloud Agent VMs, if you add it later
+!.cursor/environment.json
+.cursorignore
+.dockerignore
+.claude/
+.idea/
+.gigaide/
+*.iml
+*.ipr
+*.iws
+manifest.md
+
+# --- local agent drafts / trash (not for cloud clone) ---
+agent_docs/drafts/
+.trash/
+
+# --- prompt archive (active stage prompt is cloud_in/prompt.md) ---
+prompts/
+
+# --- research outputs (ingest locally; cloud writes cloud_out/) ---
+results/
+data/tmp/
+data/raw/
+# keep optional tiny fixtures trackable if you add data/fixtures/
+models/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.bin
+*.h5
+*.pkl
+*.joblib
+
+# --- Python / tooling caches ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+*.egg-info/
+dist/
+build/
+
+# --- logs / DBs ---
+*.log
+*.sql
+*.sqlite
+*.db
+
+# --- Node (unused, belt-and-suspenders) ---
+node_modules/
+.next/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+*.swp
+*~
