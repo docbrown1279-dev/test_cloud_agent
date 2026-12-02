@@ -1,0 +1,29 @@
+{
+  "stage": "R5",
+  "model": "ultralytics/yolov8x-worldv2",
+  "image": "Снимок экрана от 2026-11-25 20-18-53.png",
+  "instances": [
+    {
+      "class_id": "bus_shelter",
+      "score": 0.1824,
+      "label_raw": "bus shelter",
+      "bbox_xyxy": [
+        705.4,
+        187.5,
+        867.6,
+        353.1
+      ]
+    },
+    {
+      "class_id": "bus_stop_sign",
+      "score": 0.0806,
+      "label_raw": "bus stop sign",
+      "bbox_xyxy": [
+        563.9,
+        167.6,
+        608.2,
+        202.0
+      ]
+    }
+  ]
+}
