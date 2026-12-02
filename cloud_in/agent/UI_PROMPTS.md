@@ -15,9 +15,9 @@ Rules:
 - No external inference APIs / no secrets.
 - Inputs: cloud_in/inputs/ only.
 - Outputs: cloud_out/{STAGE}/ (predictions, overlays, notes.md, run_meta.json, review.md).
-- One git branch per stage from master: cursor/r0-…, cursor/r1-…; implement adapter under cloud_in/harness/adapters/{STAGE}/; run: PYTHONPATH=. python -m cloud_in.harness.run_eval --stage {STAGE}
+- Work on branch cursor/{stage}-… from master; implement adapter under cloud_in/harness/adapters/{STAGE}/; run: PYTHONPATH=. python -m cloud_in.harness.run_eval --stage {STAGE}
 - Self-judge per JUDGE.md or judge_skipped — do not invent reviews.
-- Push each stage branch when done.
+- When a stage finishes: merge cloud_out/{STAGE}/ (and adapter) into master and push master (no force-push). Keep the stage branch as optional audit trail.
 ```
 
 ## Night batch (all models)

@@ -29,5 +29,6 @@
 - Screenshots for cloud live in `cloud_in/inputs/` (copied from local `docs/screenshots/`)
 - `docs/` gitignored
 - Results only in `cloud_out/`
-- One branch per stage; stage order only in UI prompt
+- Work branch per stage; **merge `cloud_out/{STAGE}/` into `master` and push** so reports live on one branch
+- Stage order only in UI prompt
 - Soft budget ≤ 60 min / stage for all inputs

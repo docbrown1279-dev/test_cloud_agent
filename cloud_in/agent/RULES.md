@@ -11,7 +11,9 @@ Do **not** rely on `docs/` (local-only, gitignored).
 
 ## Write
 
-Only under `cloud_out/{STAGE}/` for stage results (plus adapter code under `cloud_in/harness/adapters/` on the stage branch).
+Only under `cloud_out/{STAGE}/` for stage results (plus adapter code under `cloud_in/harness/adapters/`).
+
+After each stage, those paths must land on **`master`** (merge from the stage branch and push) so reports are collected in one place.
 
 ### Required layout per stage
 
