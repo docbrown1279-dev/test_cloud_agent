@@ -1,52 +1,25 @@
-# Research plan — snow cleaning quality at bus stops (CV)
+# План исследования: CV для качества уборки снега на остановках ОТ
 
-## Product context
+## 1. Контекст и цель
 
-Assess snow-cleaning quality at public transport stops from photos/video using computer vision.
+**Продуктовая задача:** по фото (позже — видео) оценивать качество уборки снега у остановок общественного транспорта.
 
-**Target classes for detection/segmentation (auto-label candidates):**
+**Цель исследования:** подобрать предобученные модели (и схему их комбинации), которые можно использовать как **auto-labelers** для разметки датасета по целевым классам, с минимальной ручной правкой.
 
-| Class id | Meaning | Role for cleaning quality |
+**Не цель этого исследования:** финальный классификатор «убрано / не убрано», прод-пайплайн, дообучение под заказчика — это следующие фазы после выбора базы разметки.
+
+### Целевые классы
+
+| id | Смысл | Роль для оценки уборки |
 |---|---|---|
-| `road` | carriageway | context / not boarding zone |
-| `sidewalk` | pedestrian pavement | waiting / approach zone |
-| `curb` | curb / kerb | where snow is often piled |
-| `snow` | snow cover / piles / slush (see aliases) | primary condition signal |
-| `bus_shelter` | stop pavilion | scene anchor / ROI |
-| `bus_stop_sign` | blue bus-stop pictogram sign | gate: “this is a stop” |
+| `road` | проезжая часть | контекст, не зона посадки |
+| `sidewalk` | тротуар / пешеходная зона | ожидание, подход |
+| `curb` | бордюр | типичное место свалок снега |
+| `snow` | снег (покрытие / сугроб / слякоть — см. алиасы) | основной сигнал состояния |
+| `bus_shelter` | павильон остановки | якорь сцены / ROI |
+| `bus_stop_sign` | синий знак «остановка» (пиктограмма автобуса) | гейт: «это остановка» |
 
-No single pretrained model covers the full set → expect a **hybrid** stack later (street-seg + open-vocab).
-
-**Sample images (R0):** `docs/screenshots/*.png` (winter stop scenes). No other raw set yet.
-
----
-
-## Stage machine (research)
-
-| Stage | Goal | Cloud? | Status |
-|---|---|---|---|
-| **R0** | One pretrained model as auto-labeler: install → label → overlay → Gemini (agent) free-form review | yes | **CURRENT** |
-| R1+ | Next models one-at-a-time (same loop); compare reviews | yes | queued |
-| R-gt | Small human GT / IoU only after useful auto-labelers emerge | local | later |
-
-IoU grids and product metrics are **out of scope for R0** (no GT yet).
-
----
-
-## Model queue (one cloud run = one model)
-
-| Priority | Model | Expected classes | Output |
-|---|---|---|---|
-| **R0 (now)** | **Grounded-SAM / LangSAM** | all 6 via text prompts | instance masks |
-| R1 | Mask2Former (Mapillary Vistas) | road, sidewalk, curb, snow | panoptic |
-| R2 | OneFormer (Mapillary) | same as R1 | panoptic |
-| R3 | SAM 3 (concept) | all 6 | concept masks |
-| R4 | Grounding DINO / YOLO-World | shelter, sign | boxes only |
-| R5 | SegFormer (Mapillary), CAT-Seg | stuff / open-vocab | semantic |
-
-**Why Grounded-SAM first:** only open-vocab path can propose pavilion + stop sign in the same pass as snow/road — closest to a full auto-labeler for the dataset.
-
-### Prompt aliases (open-vocab)
+**Алиасы open-vocab (фиксируем в отчётах отдельно, в сводке маппим):**
 
 ```
 road
@@ -60,78 +33,248 @@ bus stop pavilion
 bus stop sign
 ```
 
-Report `snow` / `snow pile` / `slush` separately when the model returns them; map into class `snow` for summary tables.
+Полного набора классов нет ни в одной предобученной модели → ожидаемый итог: **гибрид** (street-seg для stuff + open-vocab/детекция для павильона и знака).
+
+### Данные на сейчас
+
+- Сэмплы: `docs/screenshots/*.png` (10 зимних кадров остановок).
+- Другого сырья / GT пока нет.
+- В облако кладём **копии**; оригиналы в `docs/` не меняем; золотых меток в `cloud_in/` нет.
 
 ---
 
-## R0 — cloud loop (single model)
+## 2. Исследовательские вопросы
 
-**Platform:** Cursor Cloud Agent (`cloud_in/` → agent → `cloud_out/`).
-
-**Inputs:** copies of `docs/screenshots/` into `cloud_in/inputs/` (no gold labels).
-
-**Agent steps:**
-
-1. Install deps + download weights for **Grounded-SAM / LangSAM** only.
-2. Run inference on every image in `cloud_in/inputs/` with the prompt list above.
-3. Write raw predictions + one **color overlay PNG per image** (legend with class colors).
-4. **Judge:** cloud agent calls **Gemini** (vision) with original + overlay; free-form Russian or English notes per image: present classes, correct / false / missed labels, overall auto-labeler grade `useful` | `weak` | `unusable`.
-5. If Gemini fails (API/quota/vision): do **not** invent a review — set run status `judge_failed`, keep overlays, write that in the report; human reviews locally.
-
-**Outputs (`cloud_out/`):**
-
-- `overlays/*.png` — visualization
-- `predictions/` — masks/boxes/JSON as produced
-- `review.md` — per-image Gemini (or judge_failed) notes + short summary
-- `notes.md` — install issues, runtime, prompt tweaks tried
-- `run_meta.json` — model id, prompts, image list, status (`ok` | `judge_failed` | `failed`)
-
-**Local after ingest:** look at overlays + `review.md`; decide go/no-go for this model; queue next stage.
-
-### R0 done criteria (qualitative)
-
-**Success (candidate useful):**
-
-- On ≥ ~70% of frames where an object is clearly visible, the overlay is recognizable for that class (shelter/sign/snow piles especially).
-- No systematic road↔sidewalk swap on cleared pavement.
-- Snow piles vs wet asphalt better than chance (per judge + spot check).
-
-**Fail:**
-
-- Masks systematically wrong class / snow = all white regions (sky, walls).
-- Shelter/sign never found with reasonable prompts.
-- Install/inference broken → `failed` in `run_meta.json`.
+1. Какие модели дают узнаваемые маски `road` / `sidewalk` / `curb` / `snow` на наших зимних кадрах без дообучения?
+2. Какие open-vocab / detection модели стабильно находят `bus_shelter` и `bus_stop_sign`?
+3. Различает ли хоть кто-то **сугроб / слякоть / тонкий наст** vs мокрый асфальт лучше случайного угадывания?
+4. Достаточно ли качества для **черновой разметки** (human-in-the-loop), или только для грубого ROI/гейта?
+5. Какая **связка** моделей минимальна для покрытия всех 6 классов?
+6. (После мини-GT) какие IoU / presence подтверждают качественные вердикты?
 
 ---
 
-## Later comparison (not R0)
+## 3. Три семейства подходов
 
-When several models have R-stage reports:
+### A. Street-domain segmentation (Mapillary Vistas и аналоги)
 
-| Metric | Street-seg | Open-vocab seg | Detection |
+| Модель | Тип | Классы из нашего набора | Нет в наборе |
 |---|---|---|---|
-| road / sidewalk / curb / snow masks | ✓ | ✓ | ✗ |
-| shelter / sign presence | ✗ | ✓ | ✓ |
-| speed, prompt stability | ✓ | ✓ | ✓ |
-| IoU vs GT | only after R-gt | only after R-gt | boxes if GT |
+| **Mask2Former** | panoptic | road, sidewalk, curb, snow (+ person, vehicle…) | shelter, stop sign |
+| **OneFormer** | panoptic | то же | shelter, stop sign |
+| **SegFormer** | semantic | то же (без инстансов) | shelter, stop sign |
 
-Customer-facing 3×3 grids / CSV IoU — after partial GT exists.
+### B. Prompt / open-vocab segmentation
+
+| Модель | Как работает | Потенциал по классам |
+|---|---|---|
+| **Grounded-SAM / LangSAM** | текст → бокс (Grounding DINO) → маска (SAM) | все 6 |
+| **SAM 3** (concept) | нативная концепт-сегментация по тексту | все 6 |
+| **CAT-Seg** | open-vocab семантика (CLIP + cost aggregation) | stuff + shelter; знак может быть слаб |
+
+### C. Open-vocab detection (только боксы)
+
+| Модель | Фокус | Метрики |
+|---|---|---|
+| **Grounding DINO** | shelter, stop sign | presence, IoU боксов (после GT) |
+| **YOLO-World** | то же, обычно быстрее | то же |
+
+### Матрица покрытия класс × семейство
+
+| Класс | A street-seg | B open-vocab seg | C detection |
+|---|---|---|---|
+| road | ✓ | ✓ | ✗ |
+| sidewalk | ✓ | ✓ | ✗ |
+| curb | ✓ (часто слабо под снегом) | ✓ | ✗ |
+| snow | ✓ | ✓ | ✗ |
+| bus_shelter | ✗ | ✓ | ✓ |
+| bus_stop_sign | ✗ | ✓ | ✓ |
 
 ---
 
-## Cloud vs local
+## 4. Общий цикл одного облачного прогона
 
-| Work | Where |
+**Платформа:** Cursor Cloud Agent (`cloud_in/` → агент → `cloud_out/`).
+
+**Режимы выполнения (выбираем при старте):**
+
+| Режим | Как | Когда |
+|---|---|---|
+| **По этапам** | один handoff = одна модель (R0, R1, …) | дефолт: изоляция сбоев, контроль бюджета |
+| **Пакетно** | один handoff = несколько моделей подряд по очереди из §5 | если GPU/время позволяют и нужен быстрый обзор |
+
+Даже в пакетном режиме: **отдельный каталог результатов на модель**, один общий `comparison` в конце пакета опционален.
+
+**Шаги агента (на модель):**
+
+1. Установить зависимости и веса **только** заявленной модели (в пакетном режиме — по очереди).
+2. Инференс на всех кадрах из `cloud_in/inputs/`.
+3. Сырые предсказания + **color overlay PNG** на каждый кадр (легенда классов).
+4. **Судья:** облачный агент + **Gemini** vision (оригинал + оверлей) → свободный текст: что есть на фото; верно / ложно / пропуск; оценка `useful` \| `weak` \| `unusable`.
+5. Если Gemini недоступен → `status: judge_failed`, **не выдумывать** вердикт; оверлеи оставить для ручного просмотра.
+
+**Артефакты `cloud_out/` (на модель / на этап):**
+
+```
+overlays/           # PNG оверлеи
+predictions/        # маски/боксы/JSON (схема в notes.md)
+review.md           # вердикты Gemini или шапка judge_failed
+notes.md            # установка, runtime, правки промптов
+run_meta.json       # model, status, images, prompts, judge
+```
+
+**Локально после ingest:** оверлеи + review → go/no-go по модели; обновление `agent_docs/progress/`.
+
+---
+
+## 5. Дорожная карта этапов
+
+Статусы: `planned` | `ready` | `running` | `done` | `skipped`.
+
+| Этап | Модель | Семейство | Зачем | Cloud | Статус |
+|---|---|---|---|---|---|
+| **R0** | Grounded-SAM / LangSAM | B | полный набор классов одним проходом; первый auto-label smoke | да | planned |
+| **R1** | Mask2Former (Mapillary) | A | сильный baseline stuff: road/sidewalk/curb/snow | да | planned |
+| **R2** | OneFormer (Mapillary) | A | альтернатива panoptic на том же домене | да | planned |
+| **R3** | SAM 3 (concept) | B | сравнение с Grounded-SAM по промптам | да | planned |
+| **R4** | Grounding DINO | C | presence павильона/знака, быстрый гейт | да | planned |
+| **R5** | YOLO-World | C | тот же гейт, акцент на скорость | да | planned |
+| **R6** | SegFormer (Mapillary) | A | лёгкий semantic baseline | да | planned |
+| **R7** | CAT-Seg | B | open-vocab семантика без SAM-пайплайна | да | planned |
+| **R-synth** | — | — | сводная таблица моделей, рекомендация гибрида | local (+опц. cloud для сводки) | planned |
+| **R-gt** | — | — | мини-GT на подмножестве кадров; IoU / presence | local | planned |
+| **R-hybrid** | выбранный стек | A+B/C | один прогон пайплайна «stuff + shelter/sign» | да | planned |
+| **R-rec** | — | — | финальная рекомендация заказчику / в продукт | local | planned |
+
+Порядок R0→R7 можно менять или пропускать (`skipped`), если предыдущие вердикты делают модель избыточной. **R-synth** имеет смысл после ≥3 успешных/полууспешных прогонов; **R-gt** — когда есть 1–2 кандидата `useful`; **R-hybrid** — после выбора компонентов; **R-rec** закрывает исследование.
+
+### Зачем такой порядок
+
+1. Сначала open-vocab с полным набором (R0) — сразу видно, «живёт ли» идея auto-label всех классов.
+2. Затем уличный домен (R1–R2, R6) — эталон качества дороги/тротуара/снега.
+3. Затем альтернативы open-vocab и детекторы (R3–R5, R7) — shelter/sign и скорость.
+4. Сводка → точечный GT → гибрид → рекомендация.
+
+---
+
+## 6. Критерии по этапам
+
+### 6.1 Качественные (R0–R7, судья Gemini + выборочный глаз)
+
+**Успех модели как auto-labeler (`useful`):**
+
+- На ≥ ~70% кадров, где объект **явно** виден, оверлей узнаваем для заявленных классов модели.
+- Нет систематической путаницы road ↔ sidewalk на очищенном покрытии.
+- Для snow: сугробы / явный снег отделяются от «просто мокрого асфальта» лучше случайности.
+- Для shelter/sign (B/C): presence на кадрах, где объект есть глазом, ≥ ~70%.
+
+**Слабо (`weak`):** частично полезно (например только road+snow, или только боксы знака) — кандидат в гибрид, не соло.
+
+**Провал (`unusable` / `failed`):**
+
+- Систематически неверные классы; snow = всё белое (небо, стены).
+- Shelter/sign не находятся при разумных промптах (для B/C).
+- Установка/инференс сломаны → `failed` в `run_meta.json`.
+
+### 6.2 Сводные (R-synth)
+
+Собрать таблицу: модель × класс → `useful` / `weak` / `unusable` / `n/a`; runtime сек/кадр; заметки по промптам. Черновик гибрида: «A для stuff + C или B для shelter/sign».
+
+### 6.3 Количественные (R-gt) — после мини-GT
+
+Разметить вручную небольшое подмножество (ориентир: 5–10 кадров, маски/боксы по 6 классам или хотя бы presence + грубые маски snow/sidewalk/road).
+
+| Метрика | Семейство A/B | Семейство C |
+|---|---|---|
+| IoU road / sidewalk / curb / snow | ✓ | ✗ |
+| Presence shelter / sign (TP/FP/FN) | ✓ | ✓ |
+| IoU боксов shelter / sign | опц. | ✓ |
+| Стабильность промпта (B) | ✓ | — |
+| сек/кадр | ✓ | ✓ |
+
+**Ориентиры go/no-go (уточним после R-synth):**
+
+- IoU road ≥ 0.8 у хотя бы одного подхода → базовый слой stuff ок.
+- IoU sidewalk ≥ 0.7 на видимых участках.
+- Presence остановки (shelter ∪ sign) ≥ 0.7 → годится как гейт.
+- Провал: IoU тротуара < 0.5 у всех; никто не видит snow отдельно; presence < 0.7.
+
+### 6.4 Гибрид (R-hybrid)
+
+Один пайплайн на тех же кадрах: маски stuff от лучшей A (или B) + боксы/маски shelter/sign от лучшей B/C. Судья Gemini + краткий human check. Успех: все 6 классов покрыты без грубых конфликтов масок (правила приоритета классов описать в `notes.md`).
+
+---
+
+## 7. Что отдаём на выходе исследования
+
+1. **Каталог визуализаций** — по модели / этапу оверлеи на всех сэмплах.
+2. **Карточки моделей** — `review.md` + `run_meta.json` + вердикт.
+3. **Сводная матрица** (R-synth) класс × модель.
+4. **После R-gt:** CSV метрик кадр × модель × класс; опционально сетка сравнения оверлеев.
+5. **Рекомендация (R-rec):** какая связка для разметки датасета; что дообучать; чего не ждать от zero-shot.
+
+Клиентский «красивый 3×3 на кадр» — опциональный артефакт R-synth/R-gt, не блокер исследования.
+
+---
+
+## 8. Cloud vs local
+
+| Работа | Где |
 |---|---|
-| Install model, inference, overlays, Gemini judge | **Cloud** |
-| Approve stage, pack `cloud_in/`, ingest `cloud_out/` | **Local** (orchestrator) |
-| Human spot-check overlays; GT labeling | **Local** |
+| Установка модели, инференс, оверлеи, судья Gemini | **Cloud** |
+| План, handoff (`cloud_in/`), ingest (`cloud_out/` → `results/`) | **Local** (оркестратор) |
+| Ручной просмотр, мини-GT, сводка, рекомендация | **Local** |
+| Секреты (Gemini и т.п.) | Cloud Secrets, не git |
 
 ---
 
-## Handoff artifacts
+## 9. Промпты этапов (архив)
 
-- Stage prompt (English): `prompts/r0_grounded_sam.md` (archive); active copy → `cloud_in/prompt.md` on handoff.
-- Progress: `agent_docs/progress/plan.md`, `agent_docs/progress/log.md`.
+| Этап | Файл | Примечание |
+|---|---|---|
+| R0 | `prompts/r0_grounded_sam.md` | есть |
+| R1 | `prompts/r1_mask2former.md` | шаблон семейства A |
+| R2 | `prompts/r2_oneformer.md` | |
+| R3 | `prompts/r3_sam3.md` | семейство B |
+| R4 | `prompts/r4_grounding_dino.md` | семейство C |
+| R5 | `prompts/r5_yolo_world.md` | |
+| R6 | `prompts/r6_segformer.md` | |
+| R7 | `prompts/r7_catseg.md` | |
+| пакет | `prompts/r_batch_all_models.md` | опционально: прогон R0–R7 подряд |
+| R-hybrid | `prompts/r_hybrid.md` | после выбора стека |
 
-**Next after this plan:** cloud-agent-setup (if first run) → pack/push handoff — **not** packing in this planning step unless asked.
+Активный handoff: копия нужного файла → `cloud_in/prompt.md`.
+
+Прогресс: `agent_docs/progress/plan.md`, `agent_docs/progress/log.md`.
+
+---
+
+## 10. Риски и ограничения
+
+- Зимний домен: слякоть ≈ мокрый асфальт; бордюр часто скрыт сугробом.
+- Знак остановки мал и путается с другими синими знаками.
+- Mapillary не знает «павильон/знак остановки» — без open-vocab/детекции гейт сцены не закрыть.
+- Мало кадров (10) → выводы качественные, не статистически жёсткие; R-gt на крошечном GT — ориентир, не публикационная оценка.
+- Веса/лицензии/VRAM: фиксировать в `notes.md`; при OOM — меньший бэкбон или ресайз (задокументировать).
+- Судья Gemini субъективен и может упасть → `judge_failed` + human review.
+
+---
+
+## 11. Вне скоупа (сейчас)
+
+- Дообучение / fine-tune под наш датасет.
+- Видео, трекинг, временная стабильность между кадрами одной точки (можно добавить этап R-temp после гибрида).
+- Продуктовая шкала «качество уборки» (правила поверх масок).
+- Сбор большого корпуса фото (отдельная орг. задача).
+
+---
+
+## 12. Как стартовать выполнение
+
+1. Утвердить этот план (✅).
+2. При необходимости: **cloud-agent-setup** (GPU, секреты Gemini, snapshot).
+3. Выбрать режим: **по этапам** (рекомендуется начать с R0) или **пакет** `r_batch_all_models`.
+4. Handoff: упаковать `cloud_in/` (промпт + копии скринов) → ветка → Cloud Agent.
+5. Ingest → вердикт → следующий этап или сразу R-synth, если пакет завершён.
+
+Код продукта и постоянные runners в `scripts/` — только после того, как модель/связка признана полезной и есть смысл повторять прогоны локально.
