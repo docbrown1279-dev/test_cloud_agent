@@ -1,0 +1,18 @@
+{
+  "stage": "R5",
+  "model": "ultralytics/yolov8x-worldv2",
+  "image": "Снимок экрана от 2026-11-25 20-03-13.png",
+  "instances": [
+    {
+      "class_id": "bus_stop_sign",
+      "score": 0.0751,
+      "label_raw": "bus stop sign",
+      "bbox_xyxy": [
+        751.2,
+        111.0,
+        810.8,
+        196.9
+      ]
+    }
+  ]
+}
