@@ -1,0 +1,51 @@
+{
+  "stage": "R4",
+  "model": "IDEA-Research/grounding-dino-base",
+  "image": "Снимок экрана от 2026-11-25 20-12-54.png",
+  "instances": [
+    {
+      "class_id": "bus_shelter",
+      "score": 0.3092,
+      "label_raw": "bus stop pavilion",
+      "bbox_xyxy": [
+        408.1,
+        153.0,
+        472.0,
+        227.6
+      ]
+    },
+    {
+      "class_id": "bus_stop_sign",
+      "score": 0.3002,
+      "label_raw": "bus stop sign",
+      "bbox_xyxy": [
+        780.8,
+        104.5,
+        842.9,
+        172.6
+      ]
+    },
+    {
+      "class_id": "bus_stop_sign",
+      "score": 0.2908,
+      "label_raw": "bus stop sign",
+      "bbox_xyxy": [
+        776.8,
+        35.0,
+        853.5,
+        367.1
+      ]
+    },
+    {
+      "class_id": "bus_stop_sign",
+      "score": 0.2843,
+      "label_raw": "bus stop sign",
+      "bbox_xyxy": [
+        783.5,
+        35.5,
+        854.0,
+        106.4
+      ]
+    }
+  ]
+}
