@@ -7,22 +7,23 @@
 - **Outputs:** `cloud_out/{STAGE}/`
 - **Device:** CPU only (Cursor Cloud has no GPU)
 - **Judge:** self-review or `judge_skipped` — no external APIs
-- **Next run:** user picks stages in UI prompt on cursor.com/agents (start R0 or R0+R1)
-- **Status:** cloud pack ready on disk; push to research remote then launch
+- **Report:** `agent_docs/reports/research_report_snow.md`
+- **Status:** R0–R7 done on CPU; recommendation and zone rule written
 
 ## Stage board
 
 | Stage | Model | Status |
 |---|---|---|
-| R0 | Grounded-SAM / LangSAM | ready (adapter stub) |
-| R1 | Mask2Former | ready (stage file) |
-| R2 | OneFormer | ready |
-| R3 | SAM 3 | ready |
-| R4 | Grounding DINO | ready |
-| R5 | YOLO-World | ready |
-| R6 | SegFormer | ready |
-| R7 | CAT-Seg | ready |
-| R-synth / R-gt / R-hybrid / R-rec | later | planned |
+| R0 | Grounded-SAM / LangSAM | done (weak, hybrid only) |
+| R1 | Mask2Former | done (useful, primary stuff) |
+| R2 | OneFormer | done (useful, secondary stuff) |
+| R3 | SAM 3 | done (useful, primary shelter/sign) |
+| R4 | Grounding DINO | done (weak boxes, high recall) |
+| R5 | YOLO-World | done (weak boxes, fast gate) |
+| R6 | SegFormer | done (weak, drop) |
+| R7 | CAT-Seg | done (useful as shelter check) |
+| R-rec | final report | done |
+| R-synth / R-gt / R-hybrid | later | planned |
 
 ## Frozen decisions
 
